@@ -1,0 +1,42 @@
+name: Mini trainieren
+
+on:
+  workflow_dispatch:   # Start per Knopfdruck
+    inputs:
+      minuten:
+        description: Trainingszeit in Minuten
+        default: "90"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Pakete installieren
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install datasets
+      - name: Korpus holen
+        run: python korpus_holen.py
+      - name: Trainieren
+        env:
+          MINUTEN: ${{ inputs.minuten }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          sed -i "s/set_num_threads(6)/set_num_threads($(nproc))/" vonnull.py
+          python vonnull.py train
+      - name: Kurzer Test
+        run: printf 'Hallo!\nWer bist du?\nWas ist ein Hund?\nende\n' | python vonnull.py chat
+      - name: Modell speichern
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mini-modell
+          path: vonnull.pt
