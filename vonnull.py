@@ -1,6 +1,7 @@
 """Mini-Chatbot ganz von null: eigener Transformer, ein Token = ein Byte.
   python vonnull.py train   (nutzt daten.jsonl und, falls vorhanden, korpus.txt)
   python vonnull.py chat
+  python vonnull.py weiter  (setzt Satzanfänge fort, wenn ohne daten.jsonl trainiert)
 Mit MINUTEN=90 wird nach Zeit statt nach Schritten trainiert.
 """
 import json, os, random, sys, time
@@ -69,8 +70,8 @@ def trainiere(model, daten, schritte, lr, name, sekunden=None):
             torch.save(model.state_dict(), DATEI)
 
 
-def antworte(model, frage, temperatur=0.3):
-    ids = list(format_frage(frage).encode())
+def antworte(model, frage, temperatur=0.3, roh=False):
+    ids = list((frage if roh else format_frage(frage)).encode())
     neu = []
     with torch.no_grad():
         while len(neu) < 200:
@@ -92,18 +93,20 @@ if __name__ == "__main__":
         print(f"{sum(p.numel() for p in model.parameters()):,} Parameter")
         minuten = float(os.environ.get("MINUTEN") or 0)  # 0 = feste Schrittzahl
         mit_korpus = os.path.exists("korpus.txt")
-        korpus_s = minuten * 60 * 0.8 if mit_korpus else 0
+        mit_chat = os.path.exists("daten.jsonl")  # ohne diese Datei: nur Wikipedia
+        korpus_s = minuten * 60 * (0.8 if mit_chat else 1) if mit_korpus else 0
         if mit_korpus:  # erst Sprache lernen
             with open("korpus.txt", "rb") as f:
                 trainiere(model, f.read(20_000_000), SCHRITTE_KORPUS, 1e-3, "Korpus", korpus_s)
-        with open("daten.jsonl", encoding="utf-8") as f:
-            paare = [[m["content"] for m in json.loads(z)["messages"]] for z in f if z.strip()]
-        random.seed(1)
-        text = []
-        for _ in range(50):
-            random.shuffle(paare)
-            text += [format_frage(a) + b for a, b in paare]
-        trainiere(model, "".join(text).encode(), SCHRITTE_CHAT, 1e-3, "Chat", minuten * 60 - korpus_s)
+        if mit_chat:
+            with open("daten.jsonl", encoding="utf-8") as f:
+                paare = [[m["content"] for m in json.loads(z)["messages"]] for z in f if z.strip()]
+            random.seed(1)
+            text = []
+            for _ in range(50):
+                random.shuffle(paare)
+                text += [format_frage(a) + b for a, b in paare]
+            trainiere(model, "".join(text).encode(), SCHRITTE_CHAT, 1e-3, "Chat", minuten * 60 - korpus_s)
     else:
         if not os.path.exists(DATEI):
             sys.exit("Erst trainieren: python vonnull.py train")
@@ -117,4 +120,7 @@ if __name__ == "__main__":
             if frage == "ende":
                 break
             if frage:
-                print("Mini:", antworte(model, frage))
+                if modus == "weiter":  # Satzanfang fortsetzen
+                    print(frage, antworte(model, frage + " ", 0.5, roh=True))
+                else:
+                    print("Mini:", antworte(model, frage))
