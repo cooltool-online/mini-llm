@@ -22,7 +22,7 @@ jobs:
       - name: Pakete installieren
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install datasets
+          pip install huggingface_hub pyarrow
       - name: Korpus holen
         run: python korpus_holen.py
       - name: Trainieren
@@ -33,7 +33,7 @@ jobs:
           sed -i "s/set_num_threads(6)/set_num_threads($(nproc))/" vonnull.py
           python vonnull.py train
       - name: Kurzer Test
-        run: printf 'Hallo!\nWer bist du?\nWas ist ein Hund?\nende\n' | python vonnull.py chat
+        run: printf 'Der Hund ist\nDie Stadt liegt\nende\n' | python vonnull.py weiter
       - name: Modell speichern
         if: always()
         uses: actions/upload-artifact@v7
