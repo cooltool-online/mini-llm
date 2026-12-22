@@ -5,7 +5,7 @@ on:
     inputs:
       minuten:
         description: Trainingszeit in Minuten
-        default: "90"
+        default: "120"
 
 permissions:
   contents: read
